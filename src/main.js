@@ -9,6 +9,10 @@ const path = require('path');
 const isDev = require('electron-is-dev');
 const { spawn } = require('child_process');
 
+// Keep the pre-rename data folder ("batchframe") so saved settings, recent
+// folders and the Drive login survive the rename to Image Sorter.
+app.setPath('userData', path.join(app.getPath('appData'), 'batchframe'));
+
 // Files shipped alongside the bundle rather than inside it. In dev they sit at
 // the repo root; once packaged they land in resources/ (spawn cannot execute a
 // script from inside app.asar, so the Python helpers must stay unpacked).
@@ -122,7 +126,7 @@ function createWindow() {
   });
 
   const startUrl = isDev
-    ? 'http://localhost:3000'
+    ? 'http://localhost:3100'
     : `file://${path.join(__dirname, '../build/index.html')}`;
 
   mainWindow.loadURL(startUrl);
@@ -568,7 +572,7 @@ ipcMain.handle('soft-delete-images', async (event, filePaths) => {
     for (let i = 0; i < total; i++) {
       const originalPath = filePaths[i];
       const folderPath = path.dirname(originalPath);
-      const trashFolder = path.join(folderPath, '.batchframe_trash');
+      const trashFolder = path.join(folderPath, '.image_sorter_trash');
       await fs.mkdir(trashFolder, { recursive: true });
       
       const fileName = path.basename(originalPath);
@@ -609,7 +613,7 @@ ipcMain.handle('restore-images', async (event, trashInfos) => {
 ipcMain.handle('empty-trash', async (event, folderPath) => {
   if (!folderPath || driveFs.isDrivePath(folderPath)) return { success: true };
   try {
-    const trashFolder = path.join(folderPath, '.batchframe_trash');
+    const trashFolder = path.join(folderPath, '.image_sorter_trash');
     const exists = await fs.access(trashFolder).then(() => true).catch(() => false);
     if (exists) {
       await fs.rm(trashFolder, { recursive: true, force: true });

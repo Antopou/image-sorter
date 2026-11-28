@@ -1,4 +1,4 @@
-# BatchFrame
+# Image Sorter
 
 A fast, keyboard-driven desktop application to cull, organize, and manage large collections of images and select non-image files. Designed for speed, it works well for digital asset management, photography culling, and organizing visual references. Built with Electron and React.
 

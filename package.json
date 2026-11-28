@@ -1,5 +1,5 @@
 {
-  "name": "batchframe",
+  "name": "image-sorter",
   "version": "1.0.0",
   "description": "High-performance digital asset management and image culling tool",
   "main": "src/main.js",
@@ -7,15 +7,15 @@
   "author": "",
   "license": "ISC",
   "scripts": {
-    "react-start": "cross-env BROWSER=none react-scripts start",
+    "react-start": "cross-env BROWSER=none PORT=3100 react-scripts start",
     "react-build": "react-scripts build",
     "electron-start": "electron .",
-    "start": "concurrently \"npm run react-start\" \"wait-on http://localhost:3000 && npm run electron-start\"",
+    "start": "concurrently \"npm run react-start\" \"wait-on http://localhost:3100 && npm run electron-start\"",
     "build": "npm run react-build && electron-builder",
     "build:win": "npm run react-build && electron-builder --win --x64",
     "build:mac": "npm run react-build && electron-builder --mac",
-    "dev": "concurrently \"npm run react-start\" \"wait-on http://localhost:3000 && npm run electron-start\"",
-    "browser": "react-scripts start"
+    "dev": "concurrently \"npm run react-start\" \"wait-on http://localhost:3100 && npm run electron-start\"",
+    "browser": "cross-env PORT=3100 react-scripts start"
   },
   "dependencies": {
     "dotenv": "^17.4.2",
@@ -51,8 +51,8 @@
   },
   "build": {
     "extends": null,
-    "appId": "com.user.batchframe",
-    "productName": "BatchFrame",
+    "appId": "com.user.imagesorter",
+    "productName": "Image Sorter",
     "asar": false,
     "directories": {
       "output": "dist",
@@ -111,7 +111,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "BatchFrame",
+      "shortcutName": "Image Sorter",
       "artifactName": "${productName}-${version}-Setup.${ext}"
     },
     "portable": {

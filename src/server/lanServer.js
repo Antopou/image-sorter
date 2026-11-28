@@ -145,7 +145,7 @@ async function firstImageInFolder(folderPath) {
 
 async function buildThumbnail(originalPath) {
   const absPath = await resolveLocalPath(originalPath);
-  const cacheDir = path.join(os.homedir(), '.batchframe', 'thumbs');
+  const cacheDir = path.join(os.homedir(), '.image-sorter', 'thumbs');
   await fs.promises.mkdir(cacheDir, { recursive: true });
   const stat = await fs.promises.stat(absPath);
   const key = crypto

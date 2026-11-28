@@ -2983,7 +2983,7 @@ function App() {
             <path d="m21 15-3.5-3.5a2 2 0 0 0-2.8 0L4 21" />
           </svg>
           <div className="title-bar">
-            <h1>BatchFrame</h1>
+            <h1>Image Sorter</h1>
           </div>
           <div className="header-divider" />
           <p>Cull, organize, and manage your image collections</p>
