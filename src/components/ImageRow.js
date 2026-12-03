@@ -8,7 +8,7 @@ function ImageRow({
   onDragMouseDown, onDragMouseEnter, onPreview,
   orderNumber, orderSelectMode, onContextMenu,
   aiScore, aiCharacter, aiHit, isScanning, driveState, onDragStartImage,
-  similarScore, isSimilarRef,
+  similarScore, isSimilarGroupStart,
   detail = 'thumb',
 }) {
   const [src, setSrc] = useState(image.previewSrc || '');
@@ -109,12 +109,13 @@ function ImageRow({
                 {Math.round(aiScore * 100)}%
               </span>
             )}
-            {similarScore != null && (
-              <span
-                className={`image-row-similar${isSimilarRef ? ' is-ref' : ''}`}
-                title={isSimilarRef ? 'Reference image' : 'Similarity to the reference'}
-              >
-                {isSimilarRef ? 'REF' : `${Math.round(similarScore * 100)}% similar`}
+            {isSimilarGroupStart ? (
+              <span className="image-row-similar is-group-start" title="Start of a new group of look-alike images">
+                new group
+              </span>
+            ) : similarScore != null && (
+              <span className="image-row-similar" title="Similarity to the image before it">
+                {`${Math.round(similarScore * 100)}% similar`}
               </span>
             )}
           </div>

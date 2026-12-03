@@ -83,23 +83,64 @@
   opacity: 0.55;
 }
 
-/* A numbered folder (an episode, in a run of episodes) shows its number where
-   the folder icon would be: plain neutral text, sized with the tile. */
+/* A numbered folder (an episode, in a run of episodes) looks like a plain
+   folder at rest. On hover — or when selected, so keyboard users see it too —
+   the icon flips away and the number flips into the same spot. */
 .folder-thumb-empty.has-number {
+  position: relative;
   container-type: inline-size;
   opacity: 1;
+  perspective: 600px;
+}
+
+/* Page-flip feel: the folder turns away to the left, the number turns in
+   from the right, each pivoting on its outer edge. */
+.folder-thumb-empty.has-number .folder-thumb-icon {
+  opacity: 0.55;
+  transform-origin: left center;
+  transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1), transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .folder-thumb-number {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   max-width: 90%;
+  text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: clamp(18px, 19cqw, 32px);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: rgba(255, 255, 255, 0.86);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.92);
   font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transform-origin: right center;
+  transform: translateX(10px) rotateY(-35deg);
+  transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1), transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.folder-thumbnail:hover .folder-thumb-empty.has-number .folder-thumb-icon,
+.folder-thumbnail.is-selected .folder-thumb-empty.has-number .folder-thumb-icon {
+  opacity: 0;
+  transform: translateX(-10px) rotateY(35deg);
+}
+
+.folder-thumbnail:hover .folder-thumb-number,
+.folder-thumbnail.is-selected .folder-thumb-number {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folder-thumb-empty.has-number .folder-thumb-icon,
+  .folder-thumb-number {
+    transition: opacity 120ms linear;
+    transform: none !important;
+  }
 }
 
 /* The same number over the preview mosaic, matching the image tiles' badges. */

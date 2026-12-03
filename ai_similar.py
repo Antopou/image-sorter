@@ -2,7 +2,7 @@
 """
 Score how similar each image looks to one reference image.
 
-Unlike ai_duplicates.py (near-identical copies) this answers "how close is the
+This answers "how close is the
 look of this picture to that one" — mostly palette, nudged by composition:
 
     score = 0.75 * colour-histogram match + 0.25 * structural (dhash) match
@@ -94,7 +94,7 @@ def color_histogram(image):
 
 
 def dhash(image):
-    """Difference hash — same construction as ai_duplicates.py."""
+    """Difference hash."""
     img = image.convert('L').resize((HASH_SIZE + 1, HASH_SIZE))
     px = list(img.getdata())
     value = 0

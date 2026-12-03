@@ -2,7 +2,7 @@
 
 A fast, keyboard-driven desktop application to cull, organize, and manage large collections of images and select non-image files. Designed for speed, it works well for digital asset management, photography culling, and organizing visual references. Built with Electron and React.
 
-It also syncs to Google Drive, runs a local AI toolkit for finding duplicates, originals, and visual clusters, and can mirror itself to your phone or tablet over Wi-Fi so you can review shots on a second screen.
+It also syncs to Google Drive, runs a local AI toolkit for grouping look-alike images and finding originals, and can mirror itself to your phone or tablet over Wi-Fi so you can review shots on a second screen.
 
 ## Key Features
 
@@ -27,20 +27,19 @@ It also syncs to Google Drive, runs a local AI toolkit for finding duplicates, o
 ### 🤖 AI Tools (expandable AI menu)
 The `AI ▾` toolbar button expands inline to reveal a group of tools. The currently-running tool gets a rotating chase outline so you always know something is working.
 - **Scan** — Local character/concept recognition. Images receive a percentage match score badge to weed out false positives.
-- **Dupes** — Finds near-duplicate images with perceptual hashing (DHash + Hamming distance) and auto-selects the extras for deletion.
 - **Source** — Match Photoshop-edited exports back to their original raw images. Uses DHash which is invariant to color/tone edits. Perfect for the "I edited 200 favorites and want to delete the 800 raws I never used" workflow. Pick the edited folder in the in-app picker, and unmatched raws are selected in the grid for you to delete.
-- **Cluster** — Groups the current view by visual similarity (CLIP embeddings + KMeans). Same-cluster images sit adjacent in the grid with a colored border chip and a sticky cluster header at the top of the viewport. Great for reviewing large batches without picking five near-identical shots.
+- **Similar** — Compares every image with every other one (colours/layout + CLIP content) and switches the sort to `Similar`: look-alike images sit next to each other, each tile shows how alike it is to the one before it (%), and `NEW` marks the first image of each group. `Select NEW` / `Select similar` buttons next to the sort pick one-per-group or all the look-alikes.
 - **Shuffle** — Randomizes the current view. Removes first-image position bias when you're eyeballing 200+ candidates.
 
 While an AI action runs:
-- The specific button (Source / Cluster / Dupes / Scan) shows a rotating chase outline.
+- The specific button (Scan / Source / Similar) shows a rotating chase outline.
 - The current image being processed gets an animated outline (pulsing glow + sweeping highlight).
 - The grid auto-scrolls to follow, switching pages if needed.
 
 ### ✨ UI polish
 - **Themed dialogs** — All alerts, confirmations, and notices render as in-app modals matching the dark theme. No native OS popups.
 - **In-app folder picker** — A terminal-style folder navigator with fuzzy search, keyboard nav, and inline folder creation. Right-click anywhere in the picker to toggle "Show images" (revealing image contents alongside folders so you can confirm you're in the right place). Preference is saved.
-- **Custom order** — Cluster and Shuffle set a custom image order that overrides the default sort. Changing the sort dropdown clears it. A `Reset` button appears in the AI menu while a custom order is active.
+- **Custom order** — Similar and Shuffle set a custom image order that overrides the default sort. Changing the sort dropdown clears it. A `Reset` button appears in the AI menu while a custom order is active.
 - **Native menu bar** — A standard application menu (Edit / View / Window, plus the app menu on macOS) so system copy/paste, zoom, reload, and fullscreen behave the way you'd expect.
 
 ### ☁️ Google Drive Sync
@@ -99,7 +98,7 @@ Power users can navigate entirely via the keyboard (when not focused on a text i
 - **O** - Toggle Order Selection mode
 - **Q** - Toggle Auto-Reload (watch for file changes)
 - **N** - Toggle Confirmations (delete/move prompts)
-- **A** - Open the AI menu; press again to cycle focus through Scan → Dupes → Source → Cluster → Shuffle. Press **Enter** to activate the focused item.
+- **A** - Open the AI menu; press again to cycle focus through Scan → Source → Similar → Remove BG → Remove Subs → Shuffle. Press **Enter** to activate the focused item.
 - **Shift + A** - Close the AI menu
 - **C** - Copy selected images
 - **M** - Move selected images
@@ -131,10 +130,10 @@ Power users can navigate entirely via the keyboard (when not focused on a text i
    ```
 3. Install Python dependencies (required for AI tools):
    ```bash
-   # Minimum for Find Dupes and Find Source:
+   # Minimum for Find Source:
    python3 -m pip install --user Pillow
 
-   # Full AI stack (adds Cluster + AI Scan; ~1GB download for torch):
+   # Full AI stack (adds Similar + AI Scan; ~1GB download for torch):
    python3 -m pip install --user -r requirements.txt
    ```
    Each AI tool preflights its imports on run — if a dep is missing you get a themed dialog telling you the exact `pip install` command to fix it.
@@ -159,9 +158,8 @@ npm run build
 
 | Tool | Requires |
 |---|---|
-| Find Dupes | `Pillow` |
 | Find Source | `Pillow` |
-| Cluster | `Pillow`, `numpy`, `torch`, `open_clip_torch` |
+| Similar | `Pillow`, `numpy`, `torch`, `open_clip_torch` (falls back to colours/layout only without torch) |
 | AI Scan | `dghs-imgutils`, `torch`, `open_clip_torch` |
 
 ## Built With
@@ -170,4 +168,4 @@ npm run build
 - **React** - UI framework
 - **Node.js** - Backend API and file system interactions
 - **Express + ws** - The LAN remote server and its live state channel (`qrcode` generates the pairing code)
-- **Python 3** - AI subprocesses (spawned from Electron main): DHash matching for Dupes/Source, CLIP embeddings for Cluster, CCIP/CLIP for character Scan
+- **Python 3** - AI subprocesses (spawned from Electron main): DHash matching for Source, colour + CLIP similarity for Similar, CCIP/CLIP for character Scan

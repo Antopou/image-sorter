@@ -68,12 +68,11 @@
     "extraResources": [
       "ai_scan.py",
       "ai_detect.py",
-      "ai_duplicates.py",
       "remove_bg.py",
       "remove_subs.py",
       "find_source.py",
-      "cluster_images.py",
       "ai_similar.py",
+      "ai_similar_sort.py",
       "requirements.txt",
       {
         "from": ".env",

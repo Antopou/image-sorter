@@ -154,21 +154,6 @@
   pointer-events: none;
 }
 
-/* ── Cluster chip (top-left, appears next to checkbox when clustering is active) ── */
-.cluster-chip {
-  padding: 2px 6px;
-  border-radius: 10px;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  line-height: 1;
-  margin-left: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
-}
-
 /* ── Lock indicator ── */
 .lock-indicator {
   width: 22px;
@@ -377,7 +362,7 @@
 }
 
 /* ── Similarity badge (AI ▸ Similar) ──
-   Top-LEFT on purpose: the overlay row (checkbox, cluster chip, order number)
+   Top-LEFT on purpose: the overlay row (checkbox, order number)
    and the AI scan badge all live top-right. */
 .similar-badge {
   position: absolute;
@@ -399,11 +384,14 @@
   color: #8fd4ff;
   border-color: rgba(120, 200, 255, 0.35);
 }
-.similar-badge.similar-ref {
-  background: rgba(210, 150, 20, 0.9);
-  color: #fff6e0;
-  border-color: rgba(255, 210, 120, 0.45);
-  letter-spacing: 0.4px;
+
+/* Similar sort: first tile of each look-alike group. Quiet and neutral so the
+   eye lands on the group break, not on another colour. */
+.similar-badge.similar-group-start {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0d12;
+  border-color: rgba(255, 255, 255, 0.4);
+  letter-spacing: 0.5px;
 }
 
 /* ── Dimension badge ── */

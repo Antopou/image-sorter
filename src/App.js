@@ -155,30 +155,26 @@ function App() {
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
 
-  // Custom order (Cluster / Shuffle). When non-null, overrides sortBy for images.
-  // clusterAssignments: { [path]: clusterId } — drives per-tile badges/colors.
+  // Custom order (Similar sort / Shuffle). When non-null, overrides sortBy for images.
   const [customOrder, setCustomOrder] = useState(null);
-  const [clusterAssignments, setClusterAssignments] = useState(null);
 
-  // Similar (AI ▸ Similar): how closely each image matches one reference image.
-  // similarScores: { [path]: 0..1 }, similarRef: the reference image's path.
-  // Non-null only while a comparison's results are on screen.
+  // Similar sort: similarScores = { [path]: 0..1 } how alike each image is to
+  // the one before it; similarGroupStarts = Set of paths that start a group.
   const [similarScores, setSimilarScores] = useState(null);
-  const [similarRef, setSimilarRef] = useState(null);
+  const [similarGroupStarts, setSimilarGroupStarts] = useState(null);
 
   const clearSimilar = useCallback(() => {
     setSimilarScores(null);
-    setSimilarRef(null);
+    setSimilarGroupStarts(null);
   }, []);
 
-  // Clear custom order (and cluster metadata) whenever the user changes sort.
+  // Clear custom order (and Similar results) whenever the user changes sort.
   const sortBySignatureRef = useRef(`${sortBy}|${sortDir}`);
   useEffect(() => {
     const sig = `${sortBy}|${sortDir}`;
     if (sortBySignatureRef.current !== sig) {
       sortBySignatureRef.current = sig;
       setCustomOrder(null);
-      setClusterAssignments(null);
       clearSimilar();
     }
   }, [sortBy, sortDir, clearSimilar]);
@@ -271,7 +267,7 @@ function App() {
   const [aiThreshold, setAiThreshold]     = useState(0.80);
   const [scanning, setScanning]           = useState(false);
   // Which AI action is currently running, for per-button spinner outline.
-  // 'source' | 'cluster' | 'dupes' | 'scan' | 'similar' | null
+  // 'source' | 'scan' | 'similar' | null
   const [activeAiAction, setActiveAiAction] = useState(null);
   const [scanProgress, setScanProgress]   = useState({ done: 0, total: 0 });
   const [profilesVersion, setProfilesVersion] = useState(0);
@@ -482,7 +478,7 @@ function App() {
     if (sortBy === 'none') return images;
     return [...images].sort((a, b) => {
       let v = 0;
-      if (sortBy === 'name') {
+      if (sortBy === 'name' || sortBy === 'similar') {
         v = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
       } else if (sortBy === 'date') {
         v = (a.mtime || 0) - (b.mtime || 0);
@@ -499,7 +495,7 @@ function App() {
     if (sortBy === 'none') return subfolders;
     return [...subfolders].sort((a, b) => {
       let v = 0;
-      if (sortBy === 'name') {
+      if (sortBy === 'name' || sortBy === 'similar') {
         v = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
       } else if (sortBy === 'date') {
         v = (a.mtime || 0) - (b.mtime || 0);
@@ -557,9 +553,14 @@ function App() {
   }, [sortedImages, searchQuery, aspectFilter, showNonImages, viewMode]);
 
   const filteredImagesRef = useRef(filteredImages);
-  const subfoldersRef = useRef(filteredSubfolders);
+  const gridFoldersRef = useRef(filteredSubfolders);
   useEffect(() => { filteredImagesRef.current = filteredImages; }, [filteredImages]);
-  useEffect(() => { subfoldersRef.current = filteredSubfolders; }, [filteredSubfolders]);
+  // Keyboard/range-select indexes count only folders that are tiles in the
+  // grid: explorer view, or a folder with no images. In grid/list view the
+  // folders live in the SubfolderBar instead and must not shift the indexes.
+  useEffect(() => {
+    gridFoldersRef.current = (viewMode === 'explorer' || images.length === 0) ? filteredSubfolders : [];
+  }, [filteredSubfolders, viewMode, images.length]);
   useEffect(() => { folderPathRef.current = folderPath; }, [folderPath]);
 
   // Redundant useEffect removed. Anchor/snapshot logic is managed synchronously in click/keyboard handlers.
@@ -804,7 +805,7 @@ function App() {
   const handleFolderClick = useCallback((folderPath) => {
     if (selectedFolders.size > 0 || selectedImages.size > 0) {
       const currentFiltered = filteredImagesRef.current || [];
-      const currentSubfolders = subfoldersRef.current || [];
+      const currentSubfolders = gridFoldersRef.current || [];
       const allItems = [
         ...currentSubfolders.map(f => ({ type: 'folder', path: f.path })),
         ...currentFiltered.map(img => ({ type: 'image', path: img.path }))
@@ -981,6 +982,7 @@ function App() {
       return;
     }
 
+    cropNeighborsRef.current = null;
     setPreviewImage(image);
     setPreviewIndex(index);
     setKeyboardCursorIndex(null); // Hide cursor outline
@@ -995,29 +997,55 @@ function App() {
     });
   }, []);
 
+  // After a crop, the neighbours the image had in the visible list *before*
+  // the crop. Saving can move the cropped file (e.g. date sort puts it first),
+  // so Next/Prev use these instead of the image's new position.
+  // Shape: { for: <cropped image path>, prev: <path|null>, next: <path|null> }
+  const cropNeighborsRef = useRef(null);
+
   const handleClosePreview = useCallback(() => {
+    cropNeighborsRef.current = null;
     setPreviewImage(null);
     setPreviewIndex(0);
   }, []);
 
-  const handleNextPreview = useCallback(() => {
-    if (previewIndex < pagedImages.length - 1) {
-      const nextIndex = previewIndex + 1;
-      setPreviewIndex(nextIndex);
-      setPreviewImage(pagedImages[nextIndex]);
-    }
-  }, [previewIndex, pagedImages]);
+  // Keep previewIndex pointing at the shown image's real position in the
+  // visible (sorted / filtered / paged) list, whatever the sort order is.
+  useEffect(() => {
+    if (!previewImage) return;
+    const idx = pagedImages.findIndex((img) => img.path === previewImage.path);
+    if (idx >= 0) setPreviewIndex(idx);
+  }, [previewImage, pagedImages]);
 
-  const handlePrevPreview = useCallback(() => {
-    if (previewIndex > 0) {
-      const prevIndex = previewIndex - 1;
-      setPreviewIndex(prevIndex);
-      setPreviewImage(pagedImages[prevIndex]);
+  const stepPreview = useCallback((delta) => {
+    if (!previewImage) return;
+    const goTo = (idx) => {
+      cropNeighborsRef.current = null;
+      setPreviewIndex(idx);
+      setPreviewImage(pagedImages[idx]);
+    };
+
+    // Just cropped this image: go to its pre-crop neighbour.
+    const anchor = cropNeighborsRef.current;
+    if (anchor && anchor.for === previewImage.path) {
+      const target = delta > 0 ? anchor.next : anchor.prev;
+      const idx = target ? pagedImages.findIndex((img) => img.path === target) : -1;
+      if (idx >= 0) { goTo(idx); return; }
     }
-  }, [previewIndex, pagedImages]);
+
+    // Normal case: step from the shown image's position in the visible list.
+    const cur = pagedImages.findIndex((img) => img.path === previewImage.path);
+    const from = cur >= 0 ? cur : previewIndex;
+    const idx = from + delta;
+    if (idx >= 0 && idx < pagedImages.length) goTo(idx);
+  }, [previewImage, previewIndex, pagedImages]);
+
+  const handleNextPreview = useCallback(() => stepPreview(1), [stepPreview]);
+  const handlePrevPreview = useCallback(() => stepPreview(-1), [stepPreview]);
 
   const handleGoToPreview = useCallback((index) => {
     if (index >= 0 && index < pagedImages.length) {
+      cropNeighborsRef.current = null;
       setPreviewIndex(index);
       setPreviewImage(pagedImages[index]);
     }
@@ -1040,6 +1068,7 @@ function App() {
 
       // Advance to the next image using the current paged snapshot; close if none left.
       const remaining = pagedImages.filter(i => i.path !== img.path);
+      cropNeighborsRef.current = null;
       if (remaining.length === 0) {
         handleClosePreview();
       } else {
@@ -1089,19 +1118,31 @@ function App() {
     if (!window.electronAPI?.saveCroppedImage) {
       return { success: false, error: 'Crop saving is unavailable — fully restart the app (quit and re-launch) so the updated Electron backend loads.' };
     }
+    // Remember the neighbours from the list as it looks now, before saving
+    // can re-sort it. A repeat crop of the same image keeps the first ones.
+    const prevAnchor = cropNeighborsRef.current;
+    let neighbors;
+    if (prevAnchor && prevAnchor.for === originalPath) {
+      neighbors = { prev: prevAnchor.prev, next: prevAnchor.next };
+    } else {
+      const list = pagedImagesRef.current || [];
+      const i = list.findIndex((img) => img.path === originalPath);
+      neighbors = {
+        prev: i > 0 ? list[i - 1].path : null,
+        next: i >= 0 && i < list.length - 1 ? list[i + 1].path : null,
+      };
+    }
+
     const result = await window.electronAPI.saveCroppedImage({ originalPath, dataUrl });
     if (result?.success) {
+      cropNeighborsRef.current = { for: result.path, ...neighbors };
       // Show the crop instantly from the in-memory data URL — no disk re-read,
       // no waiting on a full folder rescan.
       const name = result.path.split(/[\\/]/).pop();
       setPreviewImage({ name, path: result.path, previewSrc: dataUrl, source: 'electron' });
       // Refresh the grid in the background so the new file appears there too.
-      if (folderPath) {
-        loadElectronFolder(folderPath, false).then((mapped) => {
-          const idx = mapped ? mapped.findIndex((img) => img.path === result.path) : -1;
-          if (idx >= 0) setPreviewIndex(idx);
-        });
-      }
+      // previewIndex re-syncs from the visible list once it updates.
+      if (folderPath) loadElectronFolder(folderPath, false);
     }
     return result;
   }, [folderPath, loadElectronFolder]);
@@ -1207,7 +1248,7 @@ function App() {
     }
 
     const currentFiltered = filteredImagesRef.current || [];
-    const currentSubfolders = subfoldersRef.current || [];
+    const currentSubfolders = gridFoldersRef.current || [];
     const allItems = [
       ...currentSubfolders.map(f => ({ type: 'folder', path: f.path })),
       ...currentFiltered.map(img => ({ type: 'image', path: img.path }))
@@ -1826,86 +1867,32 @@ function App() {
     setSelectedImages(new Set());
   }, []);
 
-  // ── AI duplicate check ──────────────────────────────────────────
-  const handleFindDuplicates = useCallback(async () => {
-    const paths = filteredImagesRef.current.map(i => i.path);
-    if (paths.length === 0) return;
 
-    setScanning(true);
-    setActiveAiAction('dupes');
-    setScanProgress({ done: 0, total: paths.length });
-    setSelectedImages(new Set());
+  // ── Similar sort: put look-alike images next to each other ─────
+  // Compares every image with every other one (colours/layout + CLIP content,
+  // see ai_similar_sort.py). Each tile then shows how alike it is to the tile
+  // before it; the first tile of each group shows NEW. Runs automatically when
+  // the sort is set to "Similar", and again when the folder changes.
+  const sortByRef = useRef(sortBy);
+  useEffect(() => { sortByRef.current = sortBy; }, [sortBy]);
+  const similarSortedForRef = useRef(null);
 
-    window.electronAPI.onScanProgress((data) => {
-      if (data.type === 'status') {
-        setScanStatus(data.text);
-      } else if (data.type === 'scanning') {
-        setScanStatus('');
-        setScanningPath(data.path);
-      }
-    });
-
-    try {
-      const clusters = await window.electronAPI.findDuplicates(paths);
-      if (clusters && clusters.length > 0) {
-        const newSelected = new Set();
-        clusters.forEach(cluster => {
-          // Skip the first image (keep it), select the rest for deletion
-          for (let i = 1; i < cluster.length; i++) {
-            newSelected.add(cluster[i]);
-          }
-        });
-        setSelectedImages(newSelected);
-        showNotice({
-          title: 'Find Dupes complete',
-          message: `Found ${clusters.length} duplicate groups.\n${newSelected.size} duplicate images have been selected for deletion.`,
-          variant: 'success',
-        });
-      } else {
-        showNotice({ title: 'Find Dupes', message: 'No duplicates found.' });
-      }
-    } catch (err) {
-      console.error('Find duplicates failed:', err);
-      showNotice({ title: 'Find Dupes failed', message: err.message, variant: 'error' });
-    } finally {
-      window.electronAPI.removeScanListeners();
-      setScanningPath(null);
-      setScanStatus('');
-      setScanning(false);
-      setScanProgress({ done: 0, total: 0 });
-      setActiveAiAction(null);
-    }
-  }, []);
-
-  // ── Similar: score every image against one reference ────────────
-  // Dupes finds near-identical copies; Cluster groups without numbers. This
-  // answers "how close does this one look to that one" — mostly palette, with
-  // a nudge from composition (see ai_similar.py). Results reorder the grid
-  // most-similar-first and put a % badge on every tile.
-  const handleFindSimilar = useCallback(async () => {
-    const current = filteredImagesRef.current || [];
-    if (current.length < 2) {
-      showNotice({ title: 'Similar', message: 'Need at least 2 images in the current view.' });
+  const handleSimilarSort = useCallback(async () => {
+    if (!window.electronAPI?.similarSort) {
+      showNotice({ title: 'Similar', message: 'Similar sort is unavailable — fully restart the app (quit and re-launch) so the updated backend loads.' });
+      setSortBy('name');
       return;
     }
-
-    // Reference = the selected image. With several selected we take the first
-    // in view order so the choice is predictable rather than Set-order luck.
-    const refImage = current.find(i => selectedImages.has(i.path));
-    if (!refImage) {
-      showNotice({
-        title: 'Similar',
-        message: 'Select the image you want to match against first, then run Similar.',
-      });
-      return;
-    }
-
-    const paths = current.map(i => i.path);
+    const startFolder = folderPathRef.current;
+    // Name order in, so groups (and new-group starts) follow the folder's
+    // natural sequence — e.g. frame order in an episode.
+    const paths = [...(filteredImagesRef.current || [])]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+      .map(i => i.path);
 
     setScanning(true);
     setActiveAiAction('similar');
     setScanProgress({ done: 0, total: paths.length });
-
     window.electronAPI.onScanProgress((data) => {
       if (data.type === 'status') {
         setScanStatus(data.text);
@@ -1916,30 +1903,24 @@ function App() {
     });
 
     try {
-      const scores = await window.electronAPI.findSimilar(refImage.path, paths);
-      if (!scores || Object.keys(scores).length === 0) {
-        showNotice({ title: 'Similar', message: 'Could not compare these images.' });
-        return;
-      }
-
-      // Most similar first; the reference itself (1.0) leads. Unreadable images
-      // get no score — park them at the end rather than dropping them.
-      const ordered = [...paths].sort((a, b) => (scores[b] ?? -1) - (scores[a] ?? -1));
-      setCustomOrder(ordered);
-      setClusterAssignments(null);
-      setSimilarScores(scores);
-      setSimilarRef(refImage.path);
-
-      const close = paths.filter(p => p !== refImage.path && (scores[p] ?? 0) >= 0.7).length;
+      const r = await window.electronAPI.similarSort(paths);
+      // The user switched sort or folder while this ran — drop the result.
+      if (sortByRef.current !== 'similar' || folderPathRef.current !== startFolder) return;
+      setCustomOrder(r.order || paths);
+      setSimilarScores(r.scores || {});
+      setSimilarGroupStarts(new Set(r.groupStarts || []));
       showNotice({
-        title: 'Similar complete',
+        title: 'Sorted by similarity',
         variant: 'success',
-        message: `Compared ${paths.length - 1} images against ${refImage.name}.\n`
-          + `${close} are 70%+ similar. The grid is sorted most-similar first — each tile shows its %.`,
+        message: `${paths.length} images in ${r.groups} groups. Look-alike images now sit next to each other — `
+          + 'each tile shows how alike it is to the one before it, and NEW marks the start of a group.'
+          + (r.usedClip ? '' : '\n\n(Compared by colours and layout only — the CLIP content model is not installed.)'),
       });
     } catch (err) {
-      console.error('Find similar failed:', err);
-      showNotice({ title: 'Similar failed', message: err.message, variant: 'error' });
+      console.error('Similar sort failed:', err);
+      showNotice({ title: 'Similar sort failed', message: err.message, variant: 'error' });
+      similarSortedForRef.current = null;
+      if (sortByRef.current === 'similar') setSortBy('name');
     } finally {
       window.electronAPI.removeScanListeners();
       setScanningPath(null);
@@ -1948,7 +1929,58 @@ function App() {
       setScanProgress({ done: 0, total: 0 });
       setActiveAiAction(null);
     }
-  }, [selectedImages, showNotice]);
+  }, [showNotice]);
+
+  useEffect(() => {
+    if (sortBy !== 'similar') { similarSortedForRef.current = null; return; }
+    if (loading || scanning || !folderPath) return;
+    if (similarSortedForRef.current === folderPath) return;
+    if ((filteredImagesRef.current || []).length < 2) return;
+    similarSortedForRef.current = folderPath;
+    // Drop the previous folder's grouping so the grid shows name order while
+    // this folder is analysed.
+    setCustomOrder(null);
+    clearSimilar();
+    handleSimilarSort();
+  }, [sortBy, folderPath, loading, scanning, images.length, handleSimilarSort, clearSimilar]);
+
+  // Similar sort selection helpers: NEW = first image of each group,
+  // similar = every look-alike after it. Limited to what's in view (search /
+  // ratio filters apply), so you select what you see.
+  const similarSelectPaths = useMemo(() => {
+    if (!similarGroupStarts || !similarScores) return null;
+    const starts = [], rest = [];
+    for (const img of filteredImages) {
+      if (similarGroupStarts.has(img.path)) starts.push(img.path);
+      else if (similarScores[img.path] != null) rest.push(img.path);
+    }
+    return { starts, rest };
+  }, [filteredImages, similarGroupStarts, similarScores]);
+
+  const similarSelect = useMemo(() => {
+    if (!similarSelectPaths) return null;
+    const select = (paths) => {
+      setSelectedImages(new Set(paths));
+      setSelectedFolders(new Set());
+    };
+    return {
+      newCount: similarSelectPaths.starts.length,
+      similarCount: similarSelectPaths.rest.length,
+      onSelectNew: () => select(similarSelectPaths.starts),
+      onSelectSimilar: () => select(similarSelectPaths.rest),
+    };
+  }, [similarSelectPaths]);
+
+  // AI ▸ Similar: switch the sort to "Similar" (the effect above runs it).
+  // If it's already on Similar, run it again — e.g. after adding images.
+  const handleAiSimilar = useCallback(() => {
+    if (scanning) return;
+    if (sortBy !== 'similar') { setSortBy('similar'); return; }
+    similarSortedForRef.current = folderPath;
+    setCustomOrder(null);
+    clearSimilar();
+    handleSimilarSort();
+  }, [scanning, sortBy, folderPath, clearSimilar, handleSimilarSort]);
 
   // ── Find Source: match edited images back to their raw sources ──
   // Current folder = raws. User picks the edited folder. Script hashes
@@ -2017,73 +2049,6 @@ function App() {
     }
   }, [pickSourceFolder]);
 
-  // ── Cluster: group current view by visual similarity (CLIP + KMeans) ──
-  // Reorders the grid so same-cluster images sit adjacent. Cluster badge/tint
-  // is painted per-tile by ImageGrid → ImageCard.
-  const handleCluster = useCallback(async () => {
-    const current = filteredImagesRef.current;
-    if (!current || current.length < 6) {
-      showNotice({ title: 'Cluster', message: 'Need at least 6 images to cluster.' });
-      return;
-    }
-    const paths = current.map(i => i.path);
-
-    setScanning(true);
-    setActiveAiAction('cluster');
-    setScanProgress({ done: 0, total: paths.length });
-
-    window.electronAPI.onScanProgress((data) => {
-      if (data.type === 'status') {
-        setScanStatus(data.text);
-      } else if (data.type === 'scanning') {
-        setScanStatus('');
-        setScanningPath(data.path);
-      }
-    });
-
-    try {
-      const result = await window.electronAPI.clusterImages(paths, null);
-      const clusterMap = result?.clusters || {};
-      const order = result?.clusterOrder || [];
-      // Build custom order: iterate clusters largest→smallest, within each keep
-      // the original order from the current view.
-      const buckets = new Map();
-      for (const img of current) {
-        const cid = clusterMap[img.path];
-        if (cid === undefined) continue;
-        if (!buckets.has(cid)) buckets.set(cid, []);
-        buckets.get(cid).push(img.path);
-      }
-      const nextOrder = [];
-      for (const cid of order) {
-        const b = buckets.get(cid);
-        if (b) nextOrder.push(...b);
-      }
-      // Any leftover (shouldn't happen) appended.
-      for (const [cid, b] of buckets) {
-        if (!order.includes(cid)) nextOrder.push(...b);
-      }
-      setCustomOrder(nextOrder);
-      setClusterAssignments(clusterMap);
-      const s = result?.stats || {};
-      showNotice({
-        title: 'Cluster complete',
-        variant: 'success',
-        message: `Clustered ${s.numImages ?? paths.length} images into ${s.numClusters ?? '?'} groups.\nScroll to review — same-cluster tiles sit together.`,
-      });
-    } catch (err) {
-      console.error('Cluster failed:', err);
-      showNotice({ title: 'Cluster failed', message: err.message, variant: 'error' });
-    } finally {
-      window.electronAPI.removeScanListeners();
-      setScanningPath(null);
-      setScanStatus('');
-      setScanning(false);
-      setScanProgress({ done: 0, total: 0 });
-      setActiveAiAction(null);
-    }
-  }, []);
-
   // ── Shuffle: randomize current view to remove position bias ──
   const handleShuffle = useCallback(() => {
     const current = filteredImagesRef.current;
@@ -2098,31 +2063,10 @@ function App() {
       }
     };
 
-    // If clusters exist, shuffle the ORDER OF CLUSTERS but keep each
-    // cluster's members together.
-    if (clusterAssignments) {
-      const buckets = new Map();
-      for (const img of current) {
-        const cid = clusterAssignments[img.path] ?? '__none__';
-        if (!buckets.has(cid)) buckets.set(cid, []);
-        buckets.get(cid).push(img.path);
-      }
-      const keys = Array.from(buckets.keys());
-      shuffleArr(keys);
-      const paths = [];
-      for (const k of keys) paths.push(...buckets.get(k));
-      setCustomOrder(paths);
-      // Keep clusterAssignments so the per-tile badges & sticky header
-      // stay visible after a group-shuffle.
-      return;
-    }
-
-    // No clusters — plain per-image shuffle.
     const paths = current.map(i => i.path);
     shuffleArr(paths);
     setCustomOrder(paths);
-    setClusterAssignments(null);
-  }, [clusterAssignments, clearSimilar]);
+  }, [clearSimilar]);
 
   const handleAddToRefs = useCallback(async (imagePaths) => {
     if (!window.electronAPI?.addToRefs || !activeCharacter) return;
@@ -2252,7 +2196,7 @@ function App() {
   const handleShiftSelectRange = useCallback((startIdx, endIdx) => {
     const min = Math.min(startIdx, endIdx);
     const max = Math.max(startIdx, endIdx);
-    const folderCount = subfoldersRef.current?.length || 0;
+    const folderCount = gridFoldersRef.current?.length || 0;
     
     keyboardCursorRef.current = endIdx + folderCount;
     setKeyboardCursorIndex(keyboardCursorRef.current);
@@ -2272,7 +2216,7 @@ function App() {
   const handleSetRangeSelectedFinal = useCallback((startIdx, endIdx, mode, snapshot) => {
     const min = Math.min(startIdx, endIdx);
     const max = Math.max(startIdx, endIdx);
-    const folderCount = subfoldersRef.current?.length || 0;
+    const folderCount = gridFoldersRef.current?.length || 0;
     
     keyboardCursorRef.current = endIdx + folderCount;
     setKeyboardCursorIndex(keyboardCursorRef.current);
@@ -2523,7 +2467,7 @@ function App() {
       }
 
       const navigateSelection = (delta, extend = false, forceReset = false) => {
-        const currentSubfolders = subfoldersRef.current || [];
+        const currentSubfolders = gridFoldersRef.current || [];
         const currentFiltered = filteredImagesRef.current || [];
         const allItems = [
           ...currentSubfolders.map(f => ({ type: 'folder', path: f.path })),
@@ -3089,16 +3033,15 @@ function App() {
         scanProgress={scanProgress}
         scanStatus={scanStatus}
         onAIScan={handleAIScan}
-        onFindDuplicates={handleFindDuplicates}
-        onFindSimilar={handleFindSimilar}
+        onFindSimilar={handleAiSimilar}
+        similarSelect={similarSelect}
         onFindSource={handleFindSource}
-        onCluster={handleCluster}
         onShuffle={handleShuffle}
         onRemoveBackground={() => handleOpenRemoveBg(null)}
         onRemoveSubtitles={() => handleOpenSubs(null)}
         activeAiAction={activeAiAction}
         customOrderActive={!!customOrder}
-        onClearOrder={() => { setCustomOrder(null); setClusterAssignments(null); clearSimilar(); }}
+        onClearOrder={() => { setCustomOrder(null); clearSimilar(); }}
         onClearAiScores={handleClearAiScores}
         profilesVersion={profilesVersion}
         onClearRefs={handleClearRefs}
@@ -3166,7 +3109,7 @@ function App() {
         aiScores={aiScores}
         aiThreshold={aiThreshold}
         similarScores={similarScores}
-        similarRef={similarRef}
+        similarGroupStarts={similarGroupStarts}
         scanningPath={scanningPath}
         driveStatesByPath={driveStatesByPath}
         viewMode={viewMode}
@@ -3180,7 +3123,6 @@ function App() {
         onRenameCancel={() => setEditingFolderPath(null)}
         selectedFolders={selectedFolders}
         onFolderLongPress={handleFolderLongPress}
-        clusterAssignments={clusterAssignments}
       />
 
       {previewImage && (

@@ -109,8 +109,18 @@ async function readToken() {
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('safeStorage unavailable — cannot read encrypted token');
     }
-    const plain = safeStorage.decryptString(buf);
-    return JSON.parse(plain);
+    let plain;
+    try {
+      plain = safeStorage.decryptString(buf);
+      return JSON.parse(plain);
+    } catch (decryptErr) {
+      // Token was encrypted with a different key (e.g. the app was renamed,
+      // which changes the macOS Keychain entry). Treat as signed out so the
+      // user can sign in again instead of the Drive UI silently breaking.
+      console.warn('Drive token unreadable, clearing it:', decryptErr.message);
+      await clearToken();
+      return null;
+    }
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;

@@ -1266,35 +1266,11 @@ ipcMain.handle('remove-subtitles', async (event, { imagePaths, saveMode, area, f
   return outcomes;
 });
 
-ipcMain.handle('find-duplicates', async (event, { imagePaths }) => {
+// "Similar" sort: compare every image with every other one and return a new
+// order with look-alikes adjacent (see ai_similar_sort.py).
+ipcMain.handle('similar-sort', async (event, { imagePaths }) => {
   return new Promise((resolve, reject) => {
-    // A threshold of 5 (Hamming distance) keeps matching strict.
-    const py = spawnPython('ai_duplicates.py', { imagePaths, threshold: 5 });
-
-    let buf = '';
-    py.stdout.on('data', (data) => {
-      const lines = (buf + data.toString()).split('\n');
-      buf = lines.pop();
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const msg = JSON.parse(line);
-          // Re-use scan-progress for loading state
-          if (msg.status   !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'status',   text: msg.status });
-          if (msg.scanning !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'scanning', path: msg.scanning });
-          if (msg.clusters) resolve(msg.clusters);
-          if (msg.error) reject(new Error(msg.error));
-        } catch {}
-      }
-    });
-
-    py.on('close', code => { if (code !== 0) reject(py.failure(code)); });
-  });
-});
-
-ipcMain.handle('find-similar', async (event, { referencePath, imagePaths }) => {
-  return new Promise((resolve, reject) => {
-    const py = spawnPython('ai_similar.py', { referencePath, imagePaths });
+    const py = spawnPython('ai_similar_sort.py', { imagePaths });
 
     let buf = '';
     py.stdout.on('data', (data) => {
@@ -1306,7 +1282,7 @@ ipcMain.handle('find-similar', async (event, { referencePath, imagePaths }) => {
           const msg = JSON.parse(line);
           if (msg.status   !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'status',   text: msg.status });
           if (msg.scanning !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'scanning', path: msg.scanning });
-          if (msg.scores)  resolve(msg.scores);
+          if (msg.result)  resolve(msg.result);
           if (msg.error)   reject(new Error(msg.error));
         } catch {}
       }
@@ -1331,30 +1307,6 @@ ipcMain.handle('find-source-match', async (event, { editedPaths, rawPaths, thres
           if (msg.status   !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'status',   text: msg.status });
           if (msg.scanning !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'scanning', path: msg.scanning });
           if (msg.report)  resolve(msg.report);
-          if (msg.error)   reject(new Error(msg.error));
-        } catch {}
-      }
-    });
-
-    py.on('close', code => { if (code !== 0) reject(py.failure(code)); });
-  });
-});
-
-ipcMain.handle('cluster-images', async (event, { imagePaths, numClusters }) => {
-  return new Promise((resolve, reject) => {
-    const py = spawnPython('cluster_images.py', { imagePaths, numClusters: numClusters ?? null });
-
-    let buf = '';
-    py.stdout.on('data', (data) => {
-      const lines = (buf + data.toString()).split('\n');
-      buf = lines.pop();
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const msg = JSON.parse(line);
-          if (msg.status   !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'status',   text: msg.status });
-          if (msg.scanning !== undefined) mainWindow?.webContents.send('scan-progress', { type: 'scanning', path: msg.scanning });
-          if (msg.result)  resolve(msg.result);
           if (msg.error)   reject(new Error(msg.error));
         } catch {}
       }

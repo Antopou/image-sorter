@@ -167,11 +167,10 @@
   color: #8fd4ff;
   font-weight: 600;
 }
-.image-row-similar.is-ref {
-  background: rgba(210, 150, 20, 0.18);
-  border-color: rgba(255, 210, 120, 0.4);
-  color: #ffd88a;
-  letter-spacing: 0.4px;
+.image-row-similar.is-group-start {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .image-row-actions {

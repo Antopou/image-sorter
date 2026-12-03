@@ -139,10 +139,9 @@ function Controls({
   scanProgress,
   scanStatus,
   onAIScan,
-  onFindDuplicates,
   onFindSimilar,
+  similarSelect,
   onFindSource,
-  onCluster,
   onShuffle,
   onRemoveBackground,
   onRemoveSubtitles,
@@ -170,10 +169,9 @@ function Controls({
   const [showAIMenu, setShowAIMenu] = useState(false);
   // Keyboard-driven AI menu navigation. -1 = no keyboard focus.
   // Order matches the sub-buttons rendered below:
-  // 0=Scan, 1=Dupes, 2=Source, 3=Cluster, 4=Similar, 5=Remove BG,
-  // 6=Remove Subs, 7=Shuffle.
+  // 0=Scan, 1=Source, 2=Similar, 3=Remove BG, 4=Remove Subs, 5=Shuffle.
   const [aiKbFocus, setAiKbFocus] = useState(-1);
-  const AI_ITEMS_COUNT = 8;
+  const AI_ITEMS_COUNT = 6;
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -290,13 +288,11 @@ function Controls({
           setShowAIMenu(false);
           switch (aiKbFocus) {
             case 0: setShowAIScan((v) => !v); break;
-            case 1: setShowAIScan(false); onFindDuplicates?.(); break;
-            case 2: setShowAIScan(false); onFindSource?.(); break;
-            case 3: setShowAIScan(false); onCluster?.(); break;
-            case 4: if (selectedCount > 0) { setShowAIScan(false); onFindSimilar?.(); } break;
-            case 5: if (selectedCount > 0) { setShowAIScan(false); onRemoveBackground?.(); } break;
-            case 6: if (selectedCount > 0) { setShowAIScan(false); onRemoveSubtitles?.(); } break;
-            case 7: setShowAIScan(false); onShuffle?.(); break;
+            case 1: setShowAIScan(false); onFindSource?.(); break;
+            case 2: if (totalCount > 1) { setShowAIScan(false); onFindSimilar?.(); } break;
+            case 3: if (selectedCount > 0) { setShowAIScan(false); onRemoveBackground?.(); } break;
+            case 4: if (selectedCount > 0) { setShowAIScan(false); onRemoveSubtitles?.(); } break;
+            case 5: setShowAIScan(false); onShuffle?.(); break;
             default: break;
           }
         } else {
@@ -321,7 +317,7 @@ function Controls({
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [driveLive, showAIMenu, aiKbFocus, loading, totalCount, selectedCount, onFindDuplicates, onFindSimilar, onFindSource, onCluster, onShuffle, onRemoveBackground, onRemoveSubtitles]);
+  }, [driveLive, showAIMenu, aiKbFocus, loading, totalCount, selectedCount, onFindSimilar, onFindSource, onShuffle, onRemoveBackground, onRemoveSubtitles]);
 
   useEffect(() => {
     if (activeAiAction && activeAiAction !== 'scan') {
@@ -548,13 +544,14 @@ function Controls({
               { value: 'name', label: 'Name' },
               { value: 'date', label: 'Date' },
               { value: 'size', label: 'Size' },
+              { value: 'similar', label: 'Similar' },
             ]}
           />
           <button
             className="icon-btn-modern"
             onClick={() => onSortDirChange(sortDir === 'asc' ? 'desc' : 'asc')}
             title={sortDir === 'asc' ? 'Ascending' : 'Descending'}
-            disabled={loading || totalCount === 0 || sortBy === 'none'}
+            disabled={loading || totalCount === 0 || sortBy === 'none' || sortBy === 'similar'}
           >
             {sortDir === 'asc' ? (
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8 4-4 4 4" /><path d="M7 4v16" /><path d="M11 12h4" /><path d="M11 16h7" /><path d="M11 20h10" /></svg>
@@ -574,6 +571,30 @@ function Controls({
             ]}
           />
         </div>
+
+        {/* Similar sort: one-click selection of group starts / look-alikes */}
+        {similarSelect && (
+          <div className="button-group">
+            <button
+              className="action-btn"
+              onClick={similarSelect.onSelectNew}
+              disabled={loading || similarSelect.newCount === 0}
+              title="Select the first image of every group (the ones marked NEW) — one per group"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></svg>
+              Select NEW ({similarSelect.newCount})
+            </button>
+            <button
+              className="action-btn"
+              onClick={similarSelect.onSelectSimilar}
+              disabled={loading || similarSelect.similarCount === 0}
+              title="Select every look-alike (the ones with a %) — everything except the first image of each group"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="13" y="13" width="8" height="8" rx="2" /><path d="M11 7h4a2 2 0 0 1 2 2v2" /></svg>
+              Select similar ({similarSelect.similarCount})
+            </button>
+          </div>
+        )}
 
         <div className="divider-v" />
 
@@ -725,17 +746,7 @@ function Controls({
                     Scan
                   </button>
                   <button
-                    className={`action-btn ai-sub${activeAiAction === 'dupes' ? ' ai-busy' : ''}${aiKbFocus === 1 ? ' kb-focused' : ''}`}
-                    onClick={() => { setShowAIScan(false); onFindDuplicates(); setShowAIMenu(false); }}
-                    title="Find duplicate images"
-                    disabled={loading || totalCount === 0}
-                    style={{ width: '100%', justifyContent: 'flex-start' }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-                    Dupes
-                  </button>
-                  <button
-                    className={`action-btn ai-sub${activeAiAction === 'source' ? ' ai-busy' : ''}${aiKbFocus === 2 ? ' kb-focused' : ''}`}
+                    className={`action-btn ai-sub${activeAiAction === 'source' ? ' ai-busy' : ''}${aiKbFocus === 1 ? ' kb-focused' : ''}`}
                     onClick={() => { setShowAIScan(false); onFindSource(); setShowAIMenu(false); }}
                     title="Find raws with no matching edit — selects them for deletion"
                     disabled={loading || totalCount === 0}
@@ -745,27 +756,17 @@ function Controls({
                     Source
                   </button>
                   <button
-                    className={`action-btn ai-sub${activeAiAction === 'cluster' ? ' ai-busy' : ''}${aiKbFocus === 3 ? ' kb-focused' : ''}`}
-                    onClick={() => { setShowAIScan(false); onCluster(); setShowAIMenu(false); }}
-                    title="Group by visual similarity (CLIP + KMeans) — reorders the grid"
-                    disabled={loading || totalCount === 0}
-                    style={{ width: '100%', justifyContent: 'flex-start' }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="6"  cy="6"  r="2.5" /><circle cx="18" cy="6"  r="2.5" /><circle cx="6"  cy="18" r="2.5" /><circle cx="18" cy="18" r="2.5" /><circle cx="12" cy="12" r="2.5" /></svg>
-                    Cluster
-                  </button>
-                  <button
-                    className={`action-btn ai-sub${activeAiAction === 'similar' ? ' ai-busy' : ''}${aiKbFocus === 4 ? ' kb-focused' : ''}`}
+                    className={`action-btn ai-sub${activeAiAction === 'similar' ? ' ai-busy' : ''}${aiKbFocus === 2 ? ' kb-focused' : ''}`}
                     onClick={() => { setShowAIScan(false); onFindSimilar(); setShowAIMenu(false); }}
-                    title="Score every image against the selected one by colour + composition — sorts most-similar first"
-                    disabled={loading || selectedCount === 0}
+                    title="Put look-alike images next to each other with a % — switches the sort to Similar"
+                    disabled={loading || totalCount < 2}
                     style={{ width: '100%', justifyContent: 'flex-start' }}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="13" y="13" width="8" height="8" rx="2" /><path d="M11 7h4a2 2 0 0 1 2 2v2" /></svg>
                     Similar
                   </button>
                   <button
-                    className={`action-btn ai-sub${aiKbFocus === 5 ? ' kb-focused' : ''}`}
+                    className={`action-btn ai-sub${aiKbFocus === 3 ? ' kb-focused' : ''}`}
                     onClick={() => { setShowAIScan(false); onRemoveBackground(); setShowAIMenu(false); }}
                     title="Cut the character out onto transparency — works on the selection"
                     disabled={loading || selectedCount === 0}
@@ -775,7 +776,7 @@ function Controls({
                     Remove BG
                   </button>
                   <button
-                    className={`action-btn ai-sub${aiKbFocus === 6 ? ' kb-focused' : ''}`}
+                    className={`action-btn ai-sub${aiKbFocus === 4 ? ' kb-focused' : ''}`}
                     onClick={() => { setShowAIScan(false); onRemoveSubtitles(); setShowAIMenu(false); }}
                     title="Paint out hardcoded subtitles — works on the selection"
                     disabled={loading || selectedCount === 0}
@@ -785,7 +786,7 @@ function Controls({
                     Remove Subs
                   </button>
                   <button
-                    className={`action-btn ai-sub${aiKbFocus === 7 ? ' kb-focused' : ''}`}
+                    className={`action-btn ai-sub${aiKbFocus === 5 ? ' kb-focused' : ''}`}
                     onClick={() => { setShowAIScan(false); onShuffle(); setShowAIMenu(false); }}
                     title="Randomize order to remove first-image bias"
                     disabled={loading || totalCount === 0}

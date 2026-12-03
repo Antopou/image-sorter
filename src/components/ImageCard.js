@@ -3,7 +3,7 @@ import './ImageCard.css';
 
 const imageCache = new Map();
 
-function ImageCard({ image, imageIndex, isSelected, isLocked, isAnchor, onCardClick, onToggleLock, onDragMouseDown, onDragMouseEnter, onPreview, size, imageFitMode, orderNumber, orderSelectMode, onContextMenu, aiScore, aiCharacter, aiHit, isScanning, driveState, onDragStartImage, clusterId, similarScore, isSimilarRef }) {
+function ImageCard({ image, imageIndex, isSelected, isLocked, isAnchor, onCardClick, onToggleLock, onDragMouseDown, onDragMouseEnter, onPreview, size, imageFitMode, orderNumber, orderSelectMode, onContextMenu, aiScore, aiCharacter, aiHit, isScanning, driveState, onDragStartImage, similarScore, isSimilarGroupStart }) {
   const [src, setSrc] = useState(image.previewSrc || '');
   const [imageError, setImageError] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -133,21 +133,15 @@ function ImageCard({ image, imageIndex, isSelected, isLocked, isAnchor, onCardCl
   const ext = (image.name || '').toLowerCase().split('.').pop();
   const isNonImage = ['safetensors', 'zip', 'txt', 'torrent', 'ckpt', 'pt'].includes(ext);
 
-  const clusterHue = clusterId != null ? (clusterId * 47) % 360 : null;
-  const clusterStyle = clusterHue != null
-    ? { boxShadow: `inset 3px 0 0 hsl(${clusterHue}, 62%, 55%)` }
-    : undefined;
-
   return (
     <div
       data-path={image.path}
-      className={`image-card ${isSelected ? 'selected' : ''} ${isLocked ? 'locked' : ''} ${isAnchor ? 'cursor' : ''} ${imageFitMode === 'contain' ? 'fit-contain' : 'fit-cover'} ${isUpdating ? 'updating' : ''} ${isScanning ? 'scanning' : ''} ${isNonImage ? 'is-non-image' : ''}${clusterId != null ? ' has-cluster' : ''}`}
+      className={`image-card ${isSelected ? 'selected' : ''} ${isLocked ? 'locked' : ''} ${isAnchor ? 'cursor' : ''} ${imageFitMode === 'contain' ? 'fit-contain' : 'fit-cover'} ${isUpdating ? 'updating' : ''} ${isScanning ? 'scanning' : ''} ${isNonImage ? 'is-non-image' : ''}`}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseEnter}
       onContextMenu={handleContextMenu}
-      title={`${image.name}${isLocked ? ' (locked)' : ''}${clusterId != null ? ` · Cluster ${clusterId + 1}` : ''}`}
-      style={clusterStyle}
+      title={`${image.name}${isLocked ? ' (locked)' : ''}`}
     >
       {isNonImage ? (
         <div className="non-image-placeholder">
@@ -188,15 +182,6 @@ function ImageCard({ image, imageIndex, isSelected, isLocked, isAnchor, onCardCl
         {orderSelectMode && orderNumber != null && (
           <div className="order-badge">{orderNumber}</div>
         )}
-        {clusterId != null && (
-          <div
-            className="cluster-chip"
-            style={{ background: `hsl(${clusterHue}, 62%, 55%)` }}
-            title={`Cluster ${clusterId + 1}`}
-          >
-            C{clusterId + 1}
-          </div>
-        )}
         {isLocked && (
           <div className="lock-indicator" onClick={handleLockClick} title="Click to unlock">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -212,14 +197,16 @@ function ImageCard({ image, imageIndex, isSelected, isLocked, isAnchor, onCardCl
           {Math.round(aiScore * 100)}%
         </div>
       )}
-      {similarScore != null && (
+      {isSimilarGroupStart ? (
+        <div className="similar-badge similar-group-start" title="Start of a new group of look-alike images">
+          NEW
+        </div>
+      ) : similarScore != null && (
         <div
-          className={`similar-badge${isSimilarRef ? ' similar-ref' : ''}${similarScore >= 0.7 ? ' similar-close' : ''}`}
-          title={isSimilarRef
-            ? 'Reference image — everything else is scored against this'
-            : `${(similarScore * 100).toFixed(1)}% similar to the reference (colour + composition)`}
+          className={`similar-badge${similarScore >= 0.7 ? ' similar-close' : ''}`}
+          title={`${(similarScore * 100).toFixed(1)}% similar to the image before it`}
         >
-          {isSimilarRef ? 'REF' : `${Math.round(similarScore * 100)}%`}
+          {`${Math.round(similarScore * 100)}%`}
         </div>
       )}
       {displayWidth && displayHeight && (
